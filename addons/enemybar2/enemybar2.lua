@@ -25,7 +25,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 _addon.name = 'enemybar2'
 _addon.author = 'mmckee,akaden'
-_addon.version = '1.1.0'
+_addon.version = '1.2.0'
 _addon.language = 'English'
 _addon.commands = {'enemybar','eb'}
 
@@ -94,7 +94,13 @@ function update_bar(bar, target, show)
             else bars.update_target(bar, "Aggro Target Name", 47, 6.6, 1) end
             bars.update_action(bar, "Action Name", '')
             bars.update_enmity(bar, "Mob Target", {red=102, green=255, blue=255})
-            bars.update_status(bar, {})
+            bars.draw_drain(bar, 40, 55, 1)
+            local demo = {}
+            for i, effect in ipairs({134, 13, 4, 33, 40}) do
+                demo[i] = {debuff = i <= 3, text = tostring(i * 17), color = {255,255,255},
+                    path = windower.addon_path..'icons/status/'..effect..'.png'}
+            end
+            bars.update_status(bar, demo)
             bars.set_name_color(bar, {red=255, green=180, blue=180})
         else
             bars.hide(bar)
@@ -141,7 +147,8 @@ function update_bar(bar, target, show)
                 bars.update_enmity(bar, nil)
             end
 
-            bars.update_status(bar, tracked_debuff[target.id])
+            bars.update_drain(bar, target.id, target.hpp)
+            bars.update_status(bar, get_status_list(target))
 
             bars.set_name_color(bar, get_tint_by_target(target))
         else
@@ -376,7 +383,7 @@ function handle_command(c, ...)
             else
                 windower.add_to_chat(123, 'EnemyBar: not enough arguments for "'..setting..'"')
             end
-        elseif S{'font_size','width','count','stack_padding'}:contains(setting) then
+        elseif S{'font_size','width','count','stack_padding','icon_size','max_icons'}:contains(setting) then
             if args[3] then
                 if not tonumber(args[3]) then
                     windower.add_to_chat(123, 'EnemyBar: value is not numeric for "'..setting..'"')
@@ -386,7 +393,7 @@ function handle_command(c, ...)
             else
                 windower.add_to_chat(123, 'EnemyBar: not enough arguments for "'..setting..'"')
             end
-        elseif S{'show','show_target_icon','show_target','show_debuff','show_action','show_dist'}:contains(setting) then
+        elseif S{'show','show_target_icon','show_target','show_debuff','show_buff','show_drain','show_action','show_dist'}:contains(setting) then
             if args[3] then
                 local b = normalize_boolean(args[3])
                 if b == nil then
@@ -441,7 +448,7 @@ function handle_command(c, ...)
     elseif S{'help','h','man','manual'}:contains(c) then
         helptext = [[Enemy Bar - Command List:')
 1. set/s [setting] [target/t/subtarget/st/aggro/a/all] [value] - set a setting to its value
-    setting: pos(x y)/font/font_size/color(r g b)/width/count/show/show_target_icon/show_debuff/show_dist/show_action/show_target
+    setting: pos(x y)/font/font_size/color(r g b)/width/count/show/show_target_icon/show_debuff/show_buff/show_drain/icon_size/max_icons/show_dist/show_action/show_target
 2. focustarget/ft/f (player_name or id or blank or clear) - create a bar for a particular party member, mob by ID, or by current target (blank), or clear the current focus target
 3. setup/demo/debug/test - toggles setup mode displaying test versions of all options and enabling drag for each frame
 4. help/h/manual/man --Shows this menu.]]
@@ -619,26 +626,26 @@ defaults.target_bar = {
     color={alpha=255,red=255,green=0,blue=0},
     font='Arial', font_size=14,
     show=true, show_target=false, show_target_icon=false,
-    show_action=false, show_dist=false, show_debuff=false}
+    show_action=false, show_dist=false, show_debuff=false, show_buff=true, show_drain=true, icon_size=20, max_icons=32}
 defaults.subtarget_bar = {
     pos={x=680,y=700}, width=300,
     color={alpha=255,red=12,green=50,blue=101},
     font='Arial', font_size=12,
     show=true, show_target=false, show_target_icon=false,
-    show_action=false, show_dist=false, show_debuff=false}
+    show_action=false, show_dist=false, show_debuff=false, show_buff=true, show_drain=true, icon_size=16, max_icons=18}
 defaults.focustarget_bar = {
     pos={x=680,y=670}, width=250,
     color={alpha=255,red=93,green=0,blue=255},
     font='Arial', font_size=12,
     show=true, show_target=false, show_target_icon=false,
-    show_action=false, show_dist=false, show_debuff=false}
+    show_action=false, show_dist=false, show_debuff=false, show_buff=true, show_drain=true, icon_size=16, max_icons=24}
 defaults.aggro_bar = {
     pos={x=350,y=550}, width=180,
     color={alpha=255,red=0,green=150,blue=50},
     font='sans-serif', font_size=9,
     show=false, show_target=false, show_target_icon=false,
-    show_action=false, show_dist=false, show_debuff=false,
-    count=6, stack_dir='down', stack_padding = 27}
+    show_action=false, show_dist=false, show_debuff=false, show_buff=true, show_drain=true, icon_size=14, max_icons=8,
+    count=6, stack_dir='down', stack_padding = 44}
 settings_old = config.load({})
 if settings_old.pos then
     -- settings.pos was the old position setting. if it's set that means we're upgrading from 1.0

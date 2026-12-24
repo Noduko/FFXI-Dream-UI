@@ -8,12 +8,12 @@
                 <green>110</green>
                 <red>255</red>
             </color>
-            <count>6</count>
+            <count>5</count>
             <font>sans-serif</font>
             <font_size>8</font_size>
             <pos>
                 <x>24</x>
-                <y>339</y>
+                <y>319</y>
             </pos>
             <show>true</show>
             <show_action>true</show_action>
@@ -23,7 +23,7 @@
             <show_target_icon>true</show_target_icon>
             <stack_dir>down</stack_dir>
             <stack_padding>27</stack_padding>
-            <width>180</width>
+            <width>110</width>
         </aggro_bar>
         <focustarget_bar>
             <color>
@@ -75,7 +75,7 @@
                 <red>163</red>
             </color>
             <font>sans-serif</font>
-            <font_size>11.5</font_size>
+            <font_size>12</font_size>
             <pos>
                 <x>950</x>
                 <y>815</y>
@@ -83,7 +83,7 @@
             <show>true</show>
             <show_action>true</show_action>
             <show_debuff>true</show_debuff>
-            <show_dist>false</show_dist>
+            <show_dist>true</show_dist>
             <show_target>true</show_target>
             <show_target_icon>false</show_target_icon>
             <width>460</width>
