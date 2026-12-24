@@ -29,13 +29,14 @@
 -- Addon description
 _addon.name = 'XIV Bar'
 _addon.author = 'Edeon'
-_addon.version = '1.0'
+_addon.version = '1.1'
 _addon.language = 'english'
 
 -- Libs
-config = require('config')
-texts  = require('texts')
-images = require('images')
+config  = require('config')
+texts   = require('texts')
+images  = require('images')
+packets = require('packets')
 
 -- User settings
 local defaults = require('defaults')
@@ -51,6 +52,21 @@ local ui = require('ui')
 local player = require('player')
 local xivbar = require('variables')
 
+-- Low HP/MP warning thresholds (percent) and colors
+local HP_YELLOW_BELOW = 75
+local HP_ORANGE_BELOW = 50
+local HP_RED_BELOW = 25
+local MP_YELLOW_BELOW = 20
+local YELLOW = {240, 240, 125}
+local ORANGE = {240, 180, 125}
+local RED = {240, 125, 125}
+
+-- jobs without MP report 0%, so don't treat that as low MP
+local function has_mp()
+    local p = windower.ffxi.get_player()
+    return p ~= nil and p.vitals.max_mp ~= nil and p.vitals.max_mp > 0
+end
+
 -- initialize addon
 function initialize()
     ui:load(theme_options)
@@ -58,6 +74,7 @@ function initialize()
     local windower_player = windower.ffxi.get_player()
 
     if windower_player ~= nil then
+        player.id = windower_player.id
         player.hpp = windower_player.vitals.hpp
         player.mpp = windower_player.vitals.mpp
         player.current_hp = windower_player.vitals.hp
@@ -82,7 +99,7 @@ function update_bar(bar, text, width, current, pp, flag)
             end
 
             if flag == 1 then
-                xivbar.hp_update = false
+                xivbar.update_hp = false
             elseif flag == 2 then
                 xivbar.update_mp = false
             elseif flag == 3 then
@@ -92,17 +109,13 @@ function update_bar(bar, text, width, current, pp, flag)
             local x = old_width
 
             if old_width < new_width then
-                x = old_width + math.ceil(((new_width - old_width) * 0.1))
+                x = old_width + math.ceil((new_width - old_width) * 0.1)
 
-                if x > theme_options.bar_width then
-                    x = theme_options.bar_width
-                end
+                x = math.min(x, theme_options.bar_width)
             elseif old_width > new_width then
-                x = old_width - math.ceil(((old_width - new_width) * 0.1))
+                x = old_width - math.ceil((old_width - new_width) * 0.1)
 
-                if x < 0 then
-                    x = 0
-                end
+                x = math.max(x, 0)
             end
 
             if flag == 1 then
@@ -118,24 +131,31 @@ function update_bar(bar, text, width, current, pp, flag)
         end
     end
 
-    if flag == 3 and current >= 1000 then
-        text:color(theme_options.full_tp_color_red, theme_options.full_tp_color_green, theme_options.full_tp_color_blue)
-        if theme_options.dim_tp_bar then bar:alpha(255) end
-    
-	elseif flag == 1 and player.hpp < 25 then
-				text:color(245, 100, 100)
-	
-	elseif flag == 1 and player.hpp < 50 then
-				text:color(255, 172, 48)
-				
-	elseif flag == 1 and player.hpp < 75 then
-				text:color(255, 255, 28)
-	
-	else
-        text:color(theme_options.font_color_red, theme_options.font_color_green, theme_options.font_color_blue)
-        if theme_options.dim_tp_bar then bar:alpha(180) end
+    local r, g, b = theme_options.font_color_red, theme_options.font_color_green, theme_options.font_color_blue
+
+    if flag == 1 then
+        if pp < HP_RED_BELOW then
+            r, g, b = unpack(RED)
+        elseif pp < HP_ORANGE_BELOW then
+            r, g, b = unpack(ORANGE)
+        elseif pp < HP_YELLOW_BELOW then
+            r, g, b = unpack(YELLOW)
+        end
+    elseif flag == 2 then
+        if pp < MP_YELLOW_BELOW and has_mp() then
+            r, g, b = unpack(YELLOW)
+        end
+    elseif flag == 3 then
+        if current >= 1000 then
+            r, g, b = theme_options.full_tp_color_red, theme_options.full_tp_color_green, theme_options.full_tp_color_blue
+            if theme_options.dim_tp_bar then bar:alpha(255) end
+        else
+            if theme_options.dim_tp_bar then bar:alpha(180) end
+        end
     end
-		
+
+    text:color(r, g, b)
+
     text:text(tostring(current))
 end
 
@@ -176,33 +196,38 @@ end)
 -- ON LOGOUT
 windower.register_event('logout', function()
     hide()
+    xivbar.initialized = false
 end)
 
--- BIND EVENTS
-windower.register_event('hp change', function(new, old)
-    player.current_hp = new
-    xivbar.update_hp = true
-end)
+windower.register_event('incoming chunk', function(id, data)
+    if id ~= 0x0DF or player.id == nil then return end
 
-windower.register_event('hpp change', function(new, old)
-    player.hpp = new
-    xivbar.update_hp = true
-end)
+    local packet = packets.parse('incoming', data)
+    if packet['ID'] ~= player.id then return end
 
-windower.register_event('mp change', function(new, old)
-    player.current_mp = new
-    xivbar.update_mp = true
-end)
+    local hp = packet['HP']
+    local mp = packet['MP']
+    local tp = packet['TP']
+    local hpp = packet['HPP']
+    local mpp = packet['MPP']
 
-windower.register_event('mpp change', function(new, old)
-    player.mpp = new
-    xivbar.update_mp = true
-end)
+    if hp ~= player.current_hp or hpp ~= player.hpp then
+        player.current_hp = hp
+        player.hpp = hpp
+        xivbar.update_hp = true
+    end
 
-windower.register_event('tp change', function(new, old)
-    player.current_tp = new
-    player:calculate_tpp()
-    xivbar.update_tp = true
+    if mp ~= player.current_mp or mpp ~= player.mpp then
+        player.current_mp = mp
+        player.mpp = mpp
+        xivbar.update_mp = true
+    end
+
+    if tp ~= player.current_tp then
+        player.current_tp = tp
+        player:calculate_tpp()
+        xivbar.update_tp = true
+    end
 end)
 
 windower.register_event('prerender', function()
