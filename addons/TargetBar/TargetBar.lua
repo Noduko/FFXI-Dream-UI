@@ -23,11 +23,11 @@ ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 --]]
 
-_addon.name = 'enemybar2'
+_addon.name = 'TargetBar'
 _addon.author = 'mmckee,akaden'
-_addon.version = '1.2.0'
+_addon.version = '2.0.0'
 _addon.language = 'English'
-_addon.commands = {'enemybar','eb'}
+_addon.commands = {'targetbar','tb'}
 
 config = require('config')
 images = require('images')
@@ -40,7 +40,6 @@ require('actionTracking')
 
 player_id = nil
 party_members = {}
-debug_string = ''
 
 local state = {}
 state.setup = false
@@ -92,9 +91,8 @@ function update_bar(bar, target, show)
             elseif bar == subtarget_bar then bars.update_target(bar, "Subtarget Name", 53, 11.4, 2)
             elseif bar == focustarget_bar then bars.update_target(bar, "Focus Target Name", 36, 8.6, 1)
             else bars.update_target(bar, "Aggro Target Name", 47, 6.6, 1) end
-            bars.update_action(bar, "Action Name", '')
+            bars.update_action(bar, "Action Name")
             bars.update_enmity(bar, "Mob Target", {red=102, green=255, blue=255})
-            bars.draw_drain(bar, 40, 55, 1)
             local demo = {}
             for i, effect in ipairs({134, 13, 4, 33, 40}) do
                 demo[i] = {debuff = i <= 3, text = tostring(i * 17), color = {255,255,255},
@@ -102,6 +100,7 @@ function update_bar(bar, target, show)
             end
             bars.update_status(bar, demo)
             bars.set_name_color(bar, {red=255, green=180, blue=180})
+            bars.demo(bar)
         else
             bars.hide(bar)
         end
@@ -122,10 +121,10 @@ function update_bar(bar, target, show)
             bars.update_target(bar, target.name, target.hpp, dist, target_type)
 
             local action = tracked_actions[target.id]
-            if action and not action.complete then
-                bars.update_action(bar, action.ability.name, '')
+            if action then   -- finished moves stay up briefly, so instant ones are seen too
+                bars.update_action(bar, action.ability.name)
             else
-                bars.update_action(bar, nil, '')
+                bars.update_action(bar, nil)
             end
 
             local enmity_target = tracked_enmity[target.id]
@@ -354,99 +353,99 @@ function handle_command(c, ...)
         local setting = args[1]:lower()
         local bar = normalize_bar_name(args[2])
         if not bar then
-            windower.add_to_chat(123, 'EnemyBar: Unknown bar name: "'..args[2]:lower()..'"')
+            windower.add_to_chat(123, 'TargetBar: Unknown bar name: "'..args[2]:lower()..'"')
             return
         end
         if setting == 'pos' then
             if args[3] and args[4] then
                 if not tonumber(args[3]) or not tonumber(args[4]) then
-                    windower.add_to_chat(123, 'EnemyBar: value is not numeric for "'..setting..'"')
+                    windower.add_to_chat(123, 'TargetBar: value is not numeric for "'..setting..'"')
                 else
                     set_setting(bar, setting, {x=tonumber(args[3]),y=tonumber(args[4])})
                 end
             else
-                windower.add_to_chat(123, 'EnemyBar: not enough arguments for "'..setting..'"')
+                windower.add_to_chat(123, 'TargetBar: not enough arguments for "'..setting..'"')
             end
         elseif setting == 'color' then
             if args[3] and args[4] and args[5] then
                 if not tonumber(args[3]) or not tonumber(args[4]) or not tonumber(args[5]) then
-                    windower.add_to_chat(123, 'EnemyBar: value is not numeric for "'..setting..'"')
+                    windower.add_to_chat(123, 'TargetBar: value is not numeric for "'..setting..'"')
                 else
                     set_setting(bar, setting, {red=tonumber(args[3]),green=tonumber(args[4]),blue=tonumber(args[5])})
                 end
             else
-                windower.add_to_chat(123, 'EnemyBar: not enough arguments for "'..setting..'"')
+                windower.add_to_chat(123, 'TargetBar: not enough arguments for "'..setting..'"')
             end
         elseif S{'font','stack_dir'}:contains(setting) then
             if args[3] then
                 set_setting(bar, setting, args[3])
             else
-                windower.add_to_chat(123, 'EnemyBar: not enough arguments for "'..setting..'"')
+                windower.add_to_chat(123, 'TargetBar: not enough arguments for "'..setting..'"')
             end
         elseif S{'font_size','width','count','stack_padding','icon_size','max_icons'}:contains(setting) then
             if args[3] then
                 if not tonumber(args[3]) then
-                    windower.add_to_chat(123, 'EnemyBar: value is not numeric for "'..setting..'"')
+                    windower.add_to_chat(123, 'TargetBar: value is not numeric for "'..setting..'"')
                 else
                     set_setting(bar, setting, tonumber(args[3]))
                 end
             else
-                windower.add_to_chat(123, 'EnemyBar: not enough arguments for "'..setting..'"')
+                windower.add_to_chat(123, 'TargetBar: not enough arguments for "'..setting..'"')
             end
         elseif S{'show','show_target_icon','show_target','show_debuff','show_buff','show_drain','show_action','show_dist'}:contains(setting) then
             if args[3] then
                 local b = normalize_boolean(args[3])
                 if b == nil then
-                    windower.add_to_chat(123, 'EnemyBar: unknown value for "'..setting..'"')
+                    windower.add_to_chat(123, 'TargetBar: unknown value for "'..setting..'"')
                 else
                     set_setting(bar, setting, b)
                 end
             else
-                windower.add_to_chat(123, 'EnemyBar: not enough arguments for "'..setting..'"')
+                windower.add_to_chat(123, 'TargetBar: not enough arguments for "'..setting..'"')
             end
         else
-            windower.add_to_chat(123, 'EnemyBar: Unknown setting: "'..setting..'"')
+            windower.add_to_chat(123, 'TargetBar: Unknown setting: "'..setting..'"')
         end
     elseif S{'focustarget','ft','f'}:contains(c) then
         if args[1] then
             if args[1]:lower() == "clear" then
                 state.focustarget = nil
-                windower.add_to_chat(207, 'EnemyBar: focus target is now off')
+                windower.add_to_chat(207, 'TargetBar: focus target is now off')
             elseif tonumber(args[1]) then
                 local t = windower.ffxi.get_mob_by_id(tonumber(args[1]))
                 if t then
                     state.focustarget = t.id
-                    windower.add_to_chat(207, 'EnemyBar: focus target is now "'..t.name..'"')
+                    windower.add_to_chat(207, 'TargetBar: focus target is now "'..t.name..'"')
                 else
-                    windower.add_to_chat(123, 'EnemyBar: could not find a target with that ID')
+                    windower.add_to_chat(123, 'TargetBar: could not find a target with that ID')
                 end    
             else
                 local t = get_mob_by_name(args[1])
                 if t then
                     state.focustarget = t.id
-                    windower.add_to_chat(207, 'EnemyBar: focus target is now "'..t.name..'"')
+                    windower.add_to_chat(207, 'TargetBar: focus target is now "'..t.name..'"')
                 else
-                    windower.add_to_chat(123, 'EnemyBar: could not find a target by that name')
+                    windower.add_to_chat(123, 'TargetBar: could not find a target by that name')
                 end                
             end
         else 
             local t = windower.ffxi.get_mob_by_target('t')
             if t then
                 state.focustarget = t.id
-                windower.add_to_chat(207, 'EnemyBar: focus target is now "'..t.name..'"')
+                windower.add_to_chat(207, 'TargetBar: focus target is now "'..t.name..'"')
             else
-                windower.add_to_chat(123, 'EnemyBar: no target selected to focustarget')
+                windower.add_to_chat(123, 'TargetBar: no target selected to focustarget')
             end
         end
     elseif S{'demo','setup','debug','test'}:contains(c) then
-        if args[3] then
-            state.setup = normalize_boolean(args[3])
+        if args[1] then
+            state.setup = normalize_boolean(args[1])
         else
             state.setup = not state.setup
         end
-        windower.add_to_chat(207, 'EnemyBar: setup mode is now "'..(state.setup and 'on' or 'off')..'"')
+        windower.add_to_chat(207, 'TargetBar: setup mode is now "'..(state.setup and 'on' or 'off')..'"')
     elseif S{'help','h','man','manual'}:contains(c) then
-        helptext = [[Enemy Bar - Command List:')
+        helptext = [[TargetBar - Command List:
 1. set/s [setting] [target/t/subtarget/st/aggro/a/all] [value] - set a setting to its value
     setting: pos(x y)/font/font_size/color(r g b)/width/count/show/show_target_icon/show_debuff/show_buff/show_drain/icon_size/max_icons/show_dist/show_action/show_target
 2. focustarget/ft/f (player_name or id or blank or clear) - create a bar for a particular party member, mob by ID, or by current target (blank), or clear the current focus target
@@ -510,7 +509,7 @@ function set_setting(bar, setting, v)
     else
         settings[bar..'_bar'][setting] = v
     end
-    windower.add_to_chat(207, 'EnemyBar: "'..setting..'" updated for "'..bar..'" bar')
+    windower.add_to_chat(207, 'TargetBar: "'..setting..'" updated for "'..bar..'" bar')
     settings:save()
     initialize_bars()
 end
@@ -646,14 +645,5 @@ defaults.aggro_bar = {
     show=false, show_target=false, show_target_icon=false,
     show_action=false, show_dist=false, show_debuff=false, show_buff=true, show_drain=true, icon_size=14, max_icons=8,
     count=6, stack_dir='down', stack_padding = 44}
-settings_old = config.load({})
-if settings_old.pos then
-    -- settings.pos was the old position setting. if it's set that means we're upgrading from 1.0
-    defaults.target_bar.pos = settings_old.pos
-    defaults.target_bar.font = settings_old.font
-    defaults.subtarget_bar.font = settings_old.font
-    defaults.target_bar.font_size = settings_old.font_size
-    defaults.subtarget_bar.font_size = settings_old.font_size
-end
 settings = config.load(defaults)
 config.register(settings, initialize_bars)

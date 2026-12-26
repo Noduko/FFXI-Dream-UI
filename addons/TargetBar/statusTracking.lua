@@ -1,5 +1,5 @@
 --[[
-Buff/debuff tracking for enemybar2.
+Buff/debuff tracking for TargetBar.
 
 The debuff rules (overwrites, special durations, Dazes, dispel/wipe handling,
 movement checks) and the icons in icons/status are adapted from Bars.

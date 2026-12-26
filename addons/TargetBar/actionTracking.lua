@@ -59,42 +59,51 @@ function track_enmity(ai)
     end
 end
 
+-- what an action is called; monsters and players number their moves differently
+local function find_action(category, id, actor_id)
+    if category == 4 or category == 8 then
+        return res.spells[id]
+    elseif category == 5 or category == 9 then
+        return res.items[id]
+    elseif category == 6 then
+        return res.job_abilities[id]
+    end
+    -- weapon skills and monster moves (3, 7, 11). Humanoid monsters use
+    -- ordinary weapon skills, which are not in the monster ability list.
+    local mob = windower.ffxi.get_mob_by_id(actor_id)
+    if category == 11 or (mob and mob.spawn_type == 16) then
+        return res.monster_abilities[id] or res.weapon_skills[id]
+    end
+    return res.weapon_skills[id] or res.monster_abilities[id]
+end
+
 function track_actions(ai)
     local actor_id = ai.actor_id
 
     -- if the category is not casting magic, jas, items or ws, don't bother.
     if not tracked_message_ids:contains(ai.category) then return end
 
+    local target = ai.targets[1]
+    if not target or not target.actions[1] then return end
+
     -- if it's a starting packet, the id is in param2
+    local starting = starting_message_ids:contains(ai.category)
     local action_id = ai.param
-    if starting_message_ids:contains(ai.category) then
-        action_id = ai.targets[1].actions[1].param
+    if starting then
+        -- interrupted casts and moves are flagged by this value
+        if ai.param == 28787 then
+            tracked_actions[actor_id] = nil
+            return
+        end
+        action_id = target.actions[1].param
     end
     if action_id == 0 then return end
-    -- find the action
-    local action_map = nil
-    if spell_message_ids:contains(ai.category) then
-        action_map = res.spells[action_id]
-    elseif item_message_ids:contains(ai.category) then
-        action_map = res.items[action_id]
-    elseif is_npc(actor_id) then
-        action_map = res.monster_abilities[action_id]
-    elseif ai.category == 6 then
-        action_map = res.job_abilities[action_id]
-    elseif weapon_skill_message_ids:contains(ai.category) then
-        action_map = res.weapon_skills[action_id]
-    end
-    -- couldn't find the action, let's just give some debug output.
-    if not action_map then
-        action_map = {en='Unknown (id:'..action_id..')'}
-    end 
 
-    if ai.targets[1].actions[1].message == 0 and ai.targets[1].id == ai.actor_id then
-        -- cast was interrupted
-        tracked_actions[ai.actor_id] = nil;
-    else
-        tracked_actions[ai.actor_id] = {actor_id=actor_id, target_id=ai.targets[1].id, ability=action_map, complete=completed_message_ids:contains(ai.category), time=os.time()}
-    end
+    local action = find_action(ai.category, action_id, actor_id)
+    local name = action and action.name or 'Unknown (id:'..action_id..')'
+
+    tracked_actions[actor_id] = {actor_id=actor_id, target_id=target.id, ability={name=name},
+        complete=completed_message_ids:contains(ai.category), time=os.time()}
 end
 
 function clean_tracked_actions()

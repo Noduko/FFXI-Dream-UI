@@ -1,6 +1,5 @@
-
 -- Meta class
-bars = {x_res = windower.get_windower_settings().ui_x_res,y_res = windower.get_windower_settings().ui_y_res}
+bars = {x_res = windower.get_windower_settings().ui_x_res}
 
 -- HP chunk lost on the last hit: held briefly, then shrinks and fades.
 -- Based on the "bar drain" animation in Bars (Copyright (c) 2026 Key, BSD 3-Clause).
@@ -13,18 +12,51 @@ local LOCK_SIZE = 18
 
 local hp_drain = {}       -- per mob id, so it survives aggro bars re-sorting
 
--- Skillchain part of the chunk
-local SC_COLOR = {red=255, green=200, blue=40}
+-- DMG & Skillchain part of the chunk
+local HP_COLOR = {red=220, green=60, blue=60}   -- chunk removed by normal damage
+local SC_COLOR = {red=255, green=255, blue=255}
 local SC_HOLD = 0.8       -- seconds a skillchain chunk stays still
 local skillchains = {}    -- per mob id: skillchain damage waiting for the HP to drop
 local SC_MESSAGES = S{288,289,290,291,292,293,294,295,296,297,298,299,300,301,302,732,767,768}
+
+-- Damage numbers for your own weapon skills, shown above the lost HP
+local WS_ICON = ""        -- the game's numbers have no icon; try "🗡"
+local SC_ICON = ""        -- try "✷"
+local WS_TEXT_COLOR = {red=255, green=180, blue=180}
+local SC_TEXT_COLOR = {red=255, green=255, blue=255}
+local DMG_FONT = "Arial Black"
+local DMG_SIZE = 11       -- weapon skill number
+local SC_SIZE = 11        -- skillchain number
+local DMG_Y = -8          -- pixels above the top of the bar (negative = lower)
+local DMG_HOLD = 1.5      -- seconds on screen
+local DMG_FADE = 0.15     -- seconds to disappear afterwards
+local DMG_BOUNCE = 12     -- height of the first bump in pixels
+local DMG_POP = 0.35      -- extra size on impact (0 = none)
+local SC_DELAY = 0.25     -- the skillchain number lands this long after
+local WS_MESSAGES = S{185,187,264}
+local damage = nil        -- the number currently on screen
+local ws_text, sc_text = nil, nil
+
+local function commas(n)
+	return (tostring(n):reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", ""))
+end
+
+local function coloured(c, text)
+	return string.format("\\cs(%d,%d,%d)%s\\cr", c.red, c.green, c.blue, text)
+end
+
+local function new_damage(mob_id, ws, sc)
+	damage = {id = mob_id, ws = WS_ICON .. commas(ws), sc = sc > 0 and SC_ICON .. commas(sc) or nil, time = os.clock()}
+end
 
 -- The game only sends HP%, so remember how the damage was divided between
 -- the weapon skill and the skillchain, then split the next HP drop the same way.
 windower.register_event('incoming chunk', function(id, data)
 	if id ~= 0x028 then return end
 	local act = windower.packets.parse_action(data)
-	for _, t in ipairs(act.targets) do
+	local player = windower.ffxi.get_player()
+	local my_ws = player and act.actor_id == player.id and act.category == 3
+	for i, t in ipairs(act.targets) do
 		local ws, sc = 0, 0
 		for _, a in ipairs(t.actions) do
 			if SC_MESSAGES:contains(a.add_effect_message) then
@@ -34,12 +66,26 @@ windower.register_event('incoming chunk', function(id, data)
 		if sc > 0 then
 			skillchains[t.id] = {share = sc / (ws + sc), time = os.clock()}
 		end
+		-- area weapon skills: only show the main target
+		if my_ws and i == 1 then
+			local dealt, chain = 0, 0
+			for _, a in ipairs(t.actions) do
+				if WS_MESSAGES:contains(a.message) then
+					dealt = dealt + a.param
+					if SC_MESSAGES:contains(a.add_effect_message) then
+						chain = chain + a.add_effect_param
+					end
+				end
+			end
+			if dealt > 0 then new_damage(t.id, dealt, chain) end
+		end
 	end
 end)
 
 function reset_drain()
 	hp_drain = {}
 	skillchains = {}
+	damage = nil
 end
 
 local function drain_state(id, hpp)
@@ -56,6 +102,7 @@ local function drain_state(id, hpp)
 		d.from, d.hit = math.max(shown, d.hpp), now
 		shown, p = d.from, 0
 		d.hold = nil
+		d.drop_hi, d.drop_lo, d.drop_time = d.hpp, hpp, now
 		local sc = skillchains[id]
 		if sc and now - sc.time < 1.5 then
 			-- weapon skill comes off first (right side), then the skillchain
@@ -73,6 +120,90 @@ local function drain_state(id, hpp)
 	d.hpp, d.seen = hpp, now
 	return math.max(shown, hpp), 1 - p * 0.2, d.sc_lo, d.sc_hi
 end
+
+-- one big bump, one small one, then it sits still
+local function bump(t)
+	if t < 0.22 then return DMG_BOUNCE * math.sin(math.pi * t / 0.22)
+	elseif t < 0.36 then return DMG_BOUNCE * 0.35 * math.sin(math.pi * (t - 0.22) / 0.14)
+	end
+	return 0
+end
+
+local function new_number()
+	return texts.new('', {
+		text = {size=DMG_SIZE,font=DMG_FONT,stroke={width=2,alpha=255,red=20,green=20,blue=20}},
+		flags = {bold=true,italic=false,draggable=false},
+		bg = {visible=false}
+	})
+end
+
+local function hide_damage()
+	if ws_text then ws_text:hide() sc_text:hide() end
+end
+
+-- sets up one number and returns its width; t is the time since it landed
+local function prepare_number(object, value, color, base_size, t)
+	local size = math.floor(base_size * (1 + DMG_POP * math.max(0, 1 - t / 0.12)) + 0.5)
+	object:size(size)
+	object:text(value)
+	object:color(color.red, color.green, color.blue)
+	local width = object:extents()
+	if not width or width == 0 then width = #value * size * 0.75 end
+	return width
+end
+
+local function draw_number(object, x, y, t, fade)
+	object:pos(x, y - bump(t))
+	object:alpha(255 * (1 - fade))
+	object:stroke_alpha(255 * (1 - fade))
+	object:show()
+end
+
+-- Drawn separately from the bar, so it stays up if the weapon skill kills the mob
+windower.register_event('prerender', function()
+	local age = damage and os.clock() - damage.time
+	local player = windower.ffxi.get_player()
+	local in_cutscene = player and player.status == 4
+	if not damage or age > DMG_HOLD + DMG_FADE or not target_bar or in_cutscene then
+		hide_damage()
+		if age and age > DMG_HOLD + DMG_FADE then damage = nil end
+		return
+	end
+
+	local mob = windower.ffxi.get_mob_by_id(damage.id)
+	local current = windower.ffxi.get_mob_by_target('t')
+	-- hide it if you've switched to another living target
+	if current and current.id ~= damage.id and mob and mob.hpp > 0 then
+		hide_damage()
+		return
+	end
+
+	-- centre over the chunk of HP that was removed
+	local d = hp_drain[damage.id]
+	if not damage.centre and d and d.drop_time and d.drop_time >= damage.time - 0.1 then
+		damage.centre = (d.drop_hi + d.drop_lo) / 2
+	end
+	local centre = damage.centre or (mob and mob.hpp) or 0
+
+	if not ws_text then ws_text, sc_text = new_number(), new_number() end
+
+	local fade = math.max(0, math.min((age - DMG_HOLD) / DMG_FADE, 1))
+	local show_sc = damage.sc and age >= SC_DELAY
+	local ws_width = prepare_number(ws_text, damage.ws, WS_TEXT_COLOR, DMG_SIZE, age)
+	local sc_width = show_sc and prepare_number(sc_text, damage.sc, SC_TEXT_COLOR, SC_SIZE, age - SC_DELAY) or 0
+
+	local total = ws_width + (show_sc and sc_width + 10 or 0)
+	local x = target_bar.x + target_bar.width * centre / 100 - ws_width / 2
+	x = math.max(target_bar.x, math.min(x, target_bar.x + target_bar.width - total))
+	local y = target_bar.y - DMG_Y
+
+	draw_number(ws_text, x, y, age, fade)
+	if show_sc then
+		draw_number(sc_text, x + ws_width + 10, y + (DMG_SIZE - SC_SIZE), age - SC_DELAY, fade)
+	else
+		sc_text:hide()
+	end
+end)
 
 -- Base class method new
 
@@ -149,7 +280,7 @@ function bars.initialize(o)
 	o.drain_image = images.new({
 			pos = {x=0,y=0},
 			visible = false,
-			color = {alpha=o.color.alpha,red=220,green=60,blue=60},
+			color = {alpha=o.color.alpha,red=HP_COLOR.red,green=HP_COLOR.green,blue=HP_COLOR.blue},
 			size = {width=1,height=8},
 			texture = {path=windower.addon_path.. 'fg_body.png',fit=true},
 			repeatable = {x=1,y=1},
@@ -355,7 +486,7 @@ function bars.update_target(o, name, hpp, dist, target_type)
 	end
 end
 
-function bars.update_action(o, a, debug)
+function bars.update_action(o, a)
 	if not o then return end
 	if a and o.show_action then
 		o.action_text.action = ("💢 " .. a)
@@ -478,117 +609,140 @@ function bars.hover(o, x, y)
 		   o.target_name_text:hover(x,y)
 end
 
-render_target_bar = function (...)
-    if visible == true and is_hidden_by_cutscene == false then
-        old_target = target
-        target = windower.ffxi.get_mob_by_target('t')
+--[[
+Treasure Hunter level for TargetBar, shown left of the distance on the main target bar.
+Message IDs and reset rules are based on THTracker, Copyright (c) 2017, Krizz.
+All rights reserved. BSD 3-Clause License. THIS SOFTWARE IS PROVIDED "AS IS",
+WITHOUT ANY EXPRESS OR IMPLIED WARRANTIES; KRIZZ IS NOT LIABLE FOR ANY DAMAGES.
+]]
 
-        local subtarget = windower.ffxi.get_mob_by_target('st')
-        if subtarget ~= nil and target == nil then
-          target = subtarget
-        end
+-- Treasure Hunter settings
+local TH_FONT = "Arial"
+local TH_SIZE = 11
+local TH_COLOR = {red=154, green=210, blue=120}
+local TH_ICON_SIZE = 25
+local TH_SPACING = 10      -- pixels between this and the distance
+local TH_Y = 28            -- pixels above the top of the bar
 
-        if target ~= nil then
-            tbg_cap_l:show()
-            tbg_cap_r:show()
-            tbg_body:show()
-            tfg_body:show()
-            tfgg_body:show()
-            t_text:show()
+local th_levels = {}          -- [mob id] = TH level
+local th_demo_seen = 0
+local th_icon, th_label = nil, nil
+local DEATH_MESSAGES = S{6,20,113,406,605,646}
 
-            local player = windower.ffxi.get_mob_by_target('me')
-            local i = target.hpp / 100
-            local new_width = math.floor(targetBarWidth * i)
-            local old_width = tfgg_body:width()
-            if (old_target ~= nil and target.id == old_target.id) and new_width ~= nil and new_width > 0 then
-                if new_width < old_width then
-                    local x = old_width + math.floor(((new_width - old_width) * 0.1))
-                    tfgg_body:width(x)
-                    tfg_body:width(new_width)
-                elseif new_width >= old_width then
-                    local zx = old_width + math.ceil(((new_width - old_width) * 0.1))
-                    tfg_body:width(zx)
-                    tfgg_body:width(new_width)
-                end
-            else
-                tfgg_body:width(new_width)
-                tfg_body:width(new_width)
-            end
-            tfgg_body:height(targetBarHeight)
-            tbg_body:width(targetBarWidth) -- I still have no idea why removing this breaks the bg.
-            tbg_cap_l:height(targetBarHeight)
-            tbg_cap_r:height(targetBarHeight)
+windower.register_event('incoming chunk', function(id, data)
+	if id == 0x028 then
+		local act = windower.packets.parse_action(data)
+		for _, t in ipairs(act.targets) do
+			for _, a in ipairs(t.actions) do
+				if a.add_effect_message == 603 then        -- proc on a hit
+					th_levels[t.id] = a.add_effect_param
+				elseif a.message == 608 then               -- proc from an ability
+					th_levels[t.id] = a.param
+				end
+			end
+		end
+	elseif id == 0x029 then
+		local message = data:unpack('H', 0x19)
+		if message and DEATH_MESSAGES:contains(message % 0x8000) then
+			th_levels[data:unpack('I', 0x09)] = nil
+		end
+	elseif id == 0x038 then                                -- mob despawns
+		local p = packets.parse('incoming', data)
+		if p['Type'] == 'kesu' then th_levels[p['Mob']] = nil end
+	elseif id == 0x00E and next(th_levels) then               -- mob reset to idle
+		local p = packets.parse('incoming', data)
+		if p['Status'] == 0 and p['HP %'] == 100 then th_levels[p['NPC']] = nil end
+	end
+end)
 
-            t_text.name = target.name
-            t_text.hpp = target.hpp
-            t_text.debug = debug_string
+windower.register_event('zone change', function() th_levels = {} end)
 
-            --Check claim_id with player and party_id
-            if target.spawn_type == 2 or target.spawn_type == 34 then
-              --npc
-				tbg_cap_l:color(0, 100, 166)
-				tbg_cap_r:color(0, 100, 166)
-				tbg_body:color(80,160,105)
-				tfg_body:color(80,160,105)
-				tfgg_body:color(80,160,105)
-				t_text:stroke_color(33,39,29,200)
-				t_text:color(200,255,200)
-            elseif target.spawn_type == 16 then
-              --monster
-              if check_claim(target.claim_id,player.id) then
-                tbg_cap_l:color(255,64,65)
-                tbg_cap_r:color(255,64,65)
-                tbg_body:color(255,64,65)
-                tfg_body:color(255,103,127)
-                tfgg_body:color(215,63,87)
-                t_text:stroke_color(49,17,19,200)
-                t_text:color(255,143,138)
-              elseif target.claim_id ~= 0 then
-                tbg_cap_l:color(81,80,178)
-                tbg_cap_r:color(81,80,178)
-                tbg_body:color(81,80,178)
-                tfg_body:color(245,122,245)
-                tfgg_body:color(81,80,178)
-                t_text:stroke_color(44,19,44,200)
-                t_text:color(255,132,255)
-              else
-                tbg_cap_l:color(181,131,59)
-                tbg_cap_r:color(181,131,59)
-                tbg_body:color(181,131,59)
-                tfg_body:color(252,232,166)
-                tfgg_body:color(212,192,126)
-                t_text:stroke_color(51,47,38,200)
-                t_text:color(255,255,193)
-              end
-            else
-              --pc
-              if target.in_party == true then
-                tbg_cap_l:color(0, 100, 166)
-                tbg_cap_r:color(0, 100, 166)
-                tbg_body:color(0, 100, 166)
-                tfg_body:color(163, 209, 245)
-                tfgg_body:color(123, 189, 205)
-                t_text:stroke_color(50,50,50,200)
-                t_text:color(255, 255, 255)
-              else
-				tbg_cap_l:color(52, 200, 200)
-                tbg_cap_r:color(52, 200, 200)
-                tbg_body:color(52, 200, 200)
-                tfg_body:color(128, 255, 255)
-                tfgg_body:color(88, 215, 215)
-                t_text:stroke_color(38,43,46,200)
-                t_text:color(201, 255, 255)
-              end
-            end
-        end
+local function hide_th()
+	if th_icon then th_icon:hide() th_label:hide() end
+end
 
-    else
-        tbg_cap_l:hide()
-        tbg_cap_r:hide()
-        tbg_body:hide()
-        tfg_body:hide()
-        tfgg_body:hide()
-        tfgg_body:width(0)
-        t_text:hide()
-    end
+local function build_th()
+	th_icon = images.new({
+		color = {alpha=255,red=255,green=255,blue=255},
+		size = {width=TH_ICON_SIZE,height=TH_ICON_SIZE},
+		texture = {path=windower.addon_path..'th.png',fit=false},
+		draggable = false
+	})
+	th_label = texts.new('', {
+		text = {size=TH_SIZE,font=TH_FONT,red=TH_COLOR.red,green=TH_COLOR.green,blue=TH_COLOR.blue,
+			stroke={width=2,alpha=180,red=50,green=50,blue=50}},
+		flags = {bold=true,draggable=false,right=true},
+		bg = {visible=false}
+	})
+end
+
+windower.register_event('prerender', function()
+	local player = windower.ffxi.get_player()
+	local demoing = os.clock() - th_demo_seen < 0.2
+	local target = windower.ffxi.get_mob_by_target('t')
+	local level = demoing and 8 or (target and th_levels[target.id])
+
+	if not level or not target_bar or not player or player.status == 4
+		or not settings.target_bar.show then
+		hide_th()
+		return
+	end
+	if not th_icon then build_th() end
+
+	-- sit just left of the distance, or at the end of the bar if distance is off
+	local right = target_bar.x + target_bar.width
+	if target_bar.show_dist then
+		local width = target_bar.distance_text:extents()
+		if not width or width == 0 then width = target_bar.font_size * 3 end
+		right = right - width - TH_SPACING
+	end
+
+	local y = target_bar.y - TH_Y
+	th_label:text('T.H. Lv. '..level)
+	th_label:pos(-(bars.x_res - right), y)
+	local width = th_label:extents()
+	if not width or width == 0 then width = TH_SIZE * 7 end
+	th_icon:pos(right - width - TH_ICON_SIZE - 3, y)
+	th_label:show()
+	th_icon:show()
+end)
+
+-- Demo mode: replays a weapon skill + skillchain every few seconds
+local DEMO_ANIMATE = true   -- false = freeze the chunks and damage on screen
+local DEMO_LOOP = 4         -- seconds between replays
+
+function bars.demo(o)
+	if not o then return end
+	local now = os.clock()
+	local hit = not DEMO_ANIMATE or now % DEMO_LOOP >= 1
+	local hpp = hit and 40 or 80
+	local id = 'demo'..tostring(o)
+
+	o.name_text.hpp = hpp
+	bars.set_value(o, hpp/100)
+
+	if DEMO_ANIMATE then
+		local cycle = math.floor(now / DEMO_LOOP)
+		if hit and o.demo_cycle ~= cycle then
+			o.demo_cycle = cycle
+			skillchains[id] = {share = 0.55, time = now}
+			if o == target_bar then
+				new_damage(0, 54562, 72546)
+				damage.centre = 60
+			end
+		end
+		bars.update_drain(o, id, hpp)
+	else
+		bars.draw_drain(o, 40, 80, 1, 40, 62)
+		if o == target_bar then
+			new_damage(0, 54562, 72546)
+			damage.centre = 60
+			damage.time = now - 1
+		end
+	end
+
+	if o == target_bar then
+		o.lock_text:show()
+		th_demo_seen = os.clock()   -- shows a sample T.H. level
+	end
 end
