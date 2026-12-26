@@ -9,10 +9,11 @@
 <br><br>Displays your spells, abilities and shortcuts, which can be used with 1, CTRL+1, Shift+1, Alt+1, etc. or clicked with mouse.
 <br>You can swap between two different sets with a key (default: "\") and more hotbars can be added and turned horizontal or vertical.
 
-- **Enemybar2:**
+- **Enemybar2 (renamed to TargetBar):**
   <br>Addon from: mmckee,akaden
   <br><br>Displays target HP bar with its current target and distance.
   <br>It also shows all the monsters currently aggroed by the party.
+  <br> New features have been added: WS+SC damage display, Treasure Hunter Level and buff/debuff on target.
 
 - **InfoHUD:**
   <br>Addon from: DreamEyes
@@ -55,7 +56,7 @@ lua load EquipViewer
 lua load xivhotbar
 lua load xivparty
 lua load zonename
-lua load enemybar2
+lua load targetbar
 lua load infohud
 </pre>
 
@@ -70,7 +71,7 @@ Below is how you can adjust the position settings inidividually. If you want to 
 | **Addon** | **Instruction** |
 |---|---|
 | **[FFXIV Hotbar](https://github.com/Akirane/XIVHotbar)** | • Open `addons\XIVHotbar\data\settings.xml`<br>• Adjust position inside the `<Offsets>` tag. |
-| **[Enemybar2](https://github.com/AkadenTK/enemybar2)** | • Open `addons\enemybar2\data\settings.xml`<br>• Adjust position inside the `</target_bar>` tag. |
+| **[TargetBar (previously Enemybar2)](https://github.com/AkadenTK/enemybar2)** | • Open `addons\enemybar2\data\settings.xml`<br>• Adjust position inside the `</target_bar>` tag.<br>• Colors and animation display can be adjusted in the file `bars.lua` <br>• Type `//tb demo` to display the demo. |
 | **[InfoHUD](https://github.com/Noduko/InfoHUD)** | • Open `addons\InfoHUD\data\settings.xml`<br>• Adjust `x` and `y` positions or drag HUD in-game and type `//infohud save`. |
 | **[EquipViewer](https://github.com/Windower/Lua/tree/live/addons/equipviewer)** | • Open `addons\EquipViewer\data\settings.xml`<br>• Adjust position inside the `<pos>` tag. |
 | **[Minimap](https://docs.windower.net/plugins/ffxidb/)** | • Adjust position in-game by dragging the map to your preferred location. |
