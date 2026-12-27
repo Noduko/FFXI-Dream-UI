@@ -21,8 +21,8 @@
   <br>It displays your current Engage and Idle set (from your GearSwap lua) and shows whether AutoWS mode is enabled or not.
   <br> It also displays your current roll, lucky and unlucky numbers as Corsair.
 
-- **EquipViewer:**
-  <br>Addon from: Tako, Rubenator
+- **EquipViewerPlus:**
+  <br>Addon from: Draylo, (EquipViewer made by Tako, Rubenator)
   <br><br>Displays your current gear.
 
 - **Minimap (FFXIDB):**
@@ -37,7 +37,8 @@
 <br>Addon from: Tylas
 <br><br>Displays the party member list with their job. Can be customised and display their buff/debuff as well.
 
-- **Timers:**
+- **TimersPlus:**
+<br>Addon from: Draylo 
 <br>Displays abilities on cooldown.
 
 - **ZoneName:**
@@ -51,8 +52,8 @@
 - Copy all the plugin files and folders to the Windower4\Plugin folder.
 - In Windower4\scripts\init.txt, add the following below the "Load plugins" section to start the addons automatically on startup:
 <pre>
-load Timers
-lua load EquipViewer
+load TimersPlus
+lua load EquipViewerPlus
 lua load xivhotbar
 lua load xivparty
 lua load zonename
@@ -73,11 +74,11 @@ Below is how you can adjust the position settings inidividually. If you want to 
 | **[FFXIV Hotbar](https://github.com/Akirane/XIVHotbar)** | • Open `addons\XIVHotbar\data\settings.xml`<br>• Adjust position inside the `<Offsets>` tag. |
 | **[TargetBar (previously Enemybar2)](https://github.com/AkadenTK/enemybar2)** | • Open `addons\enemybar2\data\settings.xml`<br>• Adjust position inside the `</target_bar>` tag.<br>• Colors and animation display can be adjusted in the file `bars.lua` <br>• Type `//tb demo` to display the demo. |
 | **[InfoHUD](https://github.com/Noduko/InfoHUD)** | • Open `addons\InfoHUD\data\settings.xml`<br>• Adjust `x` and `y` positions or drag HUD in-game and type `//infohud save`. |
-| **[EquipViewer](https://github.com/Windower/Lua/tree/live/addons/equipviewer)** | • Open `addons\EquipViewer\data\settings.xml`<br>• Adjust position inside the `<pos>` tag. |
+| **[EquipViewerPlus](https://github.com/Draylo-Azure/FFXI-Windower-Addons/tree/main/addons/EquipViewerPlus)** | • Check repository for information.<br> • Under the Settings folder, rename the file with your character name to use my preset.  |
 | **[Minimap](https://docs.windower.net/plugins/ffxidb/)** | • Adjust position in-game by dragging the map to your preferred location. |
 | **[FindAll (Inventory Tracking)](https://github.com/Windower/Lua/tree/live/addons/findAll)** | • Open `addons\FindAll\data\settings.xml`<br>• Adjust position inside the `<pos>` tag. |
 | **[XivParty (Party List)](https://github.com/Tylas11/XivParty)** | • Open `addons\XivParty\data\settings.xml`<br>• Adjust position inside the `<pos>` tag or type `//xivparty setup` in-game to move/resize with the mousewheel.<br>• To display party members' buff/debuff, edit the settings under <buffs> (choose whitelist or blacklist mode and add the buff/debuff IDs to the filters. IDs can be found from the file bufforder.lua |
-| **[Timers](https://docs.windower.net/plugins/timers/)** | • Open `plugins\settings\Timers.xml`<br>• Adjust X/Y positions in `<RecastX>, <RecastY>, <BuffX>, <BuffY>` tags. |
+| **[TimersPlus](https://github.com/Draylo-Azure/FFXI-Windower-Addons/tree/main/addons/TimersPlus)** | • Check repository for information.<br> • Under the Settings folder, rename the file with your character name to use my preset. |
 | **[ZoneName](https://github.com/onimitch/ffxi-zonename)** | • Open `addons\zonename\data\settings.xml`<br>• Adjust position inside the `<pos>` tag. |
 
 
